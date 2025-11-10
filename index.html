@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Protocolo Cerebro — Terminal</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    /* Layout geral estilo "terminal hacker" */
+    :root{
+      --bg:#000;
+      --green:#00ff6a;
+      --muted:#0b3b18;
+      --glass: rgba(0,0,0,0.6);
+    }
+
+    html,body{
+      height:100%;
+      margin:0;
+      background: radial-gradient(ellipse at top left, #001100 0%, #000 40%);
+      color:var(--green);
+      font-family: "Courier New", Courier, monospace;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+    }
+
+    .wrap{
+      max-width:980px;
+      margin:18px auto;
+      padding:18px;
+      box-sizing:border-box;
+    }
+
+    header{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:12px;
+      margin-bottom:14px;
+    }
+    h1{
+      margin:0;
+      font-size:20px;
+      letter-spacing:1px;
+      color:var(--green);
+    }
+
+    .controls {
+      display:flex;
+      gap:8px;
+      align-items:center;
+    }
+
+    button, .linklike {
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.008));
+      border:1px solid rgba(0,255,106,0.12);
+      color:var(--green);
+      padding:8px 12px;
+      border-radius:6px;
+      cursor:pointer;
+      font-family:inherit;
+      font-size:13px;
+      box-shadow: 0 0 18px rgba(0,255,106,0.02);
+    }
+    button:hover { filter:brightness(1.1); }
+
+    /* Área de mensagens - visual terminal */
+    #mensagens {
+      background: linear-gradient(180deg, rgba(4,10,4,0.6), rgba(0,0,0,0.6));
+      border:1px solid rgba(0,255,106,0.06);
+      padding:14px;
+      min-height:340px;
+      max-height:60vh;
+      overflow:auto;
+      box-shadow: inset 0 0 60px rgba(0,255,106,0.02);
+      border-radius:8px;
+      margin-bottom:12px;
+    }
+
+    .msg {
+      background: linear-gradient(90deg, rgba(0,255,106,0.03), rgba(0,255,106,0.01));
+      border-left:3px solid rgba(0,255,106,0.12);
+      padding:10px 12px;
+      margin-bottom:10px;
+      border-radius:6px;
+      color:var(--green);
+      font-size:14px;
+      white-space:pre-wrap;
+    }
+
+    .meta {
+      font-size:11px;
+      color:rgba(0,255,106,0.6);
+      margin-bottom:6px;
+    }
+
+    /* Bloco do mestre */
+    #admin {
+      margin-top:8px;
+      display:none; /* hidden until authenticated */
+      gap:8px;
+    }
+
+    textarea {
+      width:100%;
+      resize:vertical;
+      min-height:64px;
+      max-height:220px;
+      background:rgba(0,0,0,0.7);
+      color:var(--green);
+      border:1px solid rgba(0,255,106,0.06);
+      padding:8px;
+      font-family:inherit;
+      border-radius:6px;
+      font-size:14px;
+    }
+
+    .row {
+      display:flex;
+      gap:8px;
+      align-items:center;
+    }
+
+    .small {
+      font-size:12px;
+      color:rgba(0,255,106,0.75);
+    }
+
+    /* visual cursor blink for input placeholder */
+    .fake-cursor {
+      display:inline-block;
+      width:8px;
+      height:18px;
+      background:var(--green);
+      margin-left:8px;
+      animation:blink 1s steps(2,start) infinite;
+      vertical-align:middle;
+      border-radius:2px;
+      opacity:0.9;
+    }
+    @keyframes blink {
+      50% { opacity:0; }
+    }
+
+    footer{
+      margin-top:12px;
+      font-size:12px;
+      color:rgba(0,255,106,0.45);
+    }
+
+    /* small screens */
+    @media (max-width:600px){
+      .wrap{ padding:12px; }
+      h1{ font-size:18px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Painel do RPG — terminal</h1>
+      <div class="controls">
+        <span class="small">modo: <strong>visualizador</strong></span>
+        <button id="btn-mestre">Entrar como Mestre</button>
+        <button id="btn-limpar">Limpar tela</button>
+      </div>
+    </header>
+
+    <div id="mensagens" aria-live="polite"></div>
+
+    <!-- bloco que será mostrado apenas para o mestre autenticado -->
+    <div id="admin">
+      <div class="small">Enviar mensagem como <strong>Mestre</strong></div>
+      <textarea id="texto" placeholder="Escreva a cena, descrição, som ambiente..."></textarea>
+      <div class="row">
+        <button id="enviar">Enviar</button>
+        <button id="enviar-foco">Enviar como FOCO (substitui cena)</button>
+        <div style="flex:1"></div>
+        <span class="small">Senha do mestre: <strong id="senha-vis">******</strong></span>
+      </div>
+    </div>
+
+    <footer>
+      Dica: compartilhe este link com os jogadores. Atualizações do mestre aparecem em tempo real.
+      <span class="fake-cursor" title="terminal cursor"></span>
+    </footer>
+  </div>
+
+  <script type="module">
+    // ======= CONFIGURE AQUI =======
+    // substitua por suas credenciais do Firebase (copie o objeto firebaseConfig do console)
+    const firebaseConfig = {
+      apiKey: "AIzaSyDN94zQEl9aH8oATI0RwgAiDPwpfeg0eds",
+      authDomain: "cerebro-c609d.firebaseapp.com",
+      databaseURL: "https://Cerebro-default-rtdb.firebaseio.com",
+      projectId: "cerebro-c609d",
+      storageBucket: "cerebro-c609d.firebasestorage.app",
+      messagingSenderId: "653092079233",
+      appId: "1:653092079233:web:9fd4cb9ceb7ccda1aaef80"
+    };
+    // senha do mestre "luquinhas 10";
+    // ==============================
+
+    // imports do Firebase CDN
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, onChildAdded, push, set, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    // inicializa firebase
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const msgsRef = ref(db, 'mensagens');
+
+    // elementos
+    const divMensagens = document.getElementById('mensagens');
+    const btn = document.getElementById('enviar');
+    const txt = document.getElementById('texto');
+    const admin = document.getElementById('admin');
+    const btnMestre = document.getElementById('btn-mestre');
+    const btnLimpar = document.getElementById('btn-limpar');
+    const senhaVis = document.getElementById('senha-vis');
+    const btnFoco = document.getElementById('enviar-foco');
+
+    // mostra a senha (apenas visual)
+    senhaVis.textContent = "******";
+
+    // helper criar elemento de mensagem
+    function criarMsgEl(texto, autor = 'Mestre', foco = false, ts = Date.now()){
+      const wrapper = document.createElement('div');
+      wrapper.className = 'msg';
+      if (foco) wrapper.style.borderColor = 'rgba(0,255,106,0.28)';
+
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      const d = new Date(ts);
+      meta.textContent = `${autor} — ${d.toLocaleString('pt-BR')}`;
+      const content = document.createElement('div');
+      content.textContent = texto;
+
+      wrapper.appendChild(meta);
+      wrapper.appendChild(content);
+      return wrapper;
+    }
+
+    // função para scrollar pro final
+    function scrollToBottom(){
+      divMensagens.scrollTop = divMensagens.scrollHeight;
+    }
+
+    // ouvinte: quando uma nova mensagem é adicionada no Firebase
+    onChildAdded(msgsRef, (snapshot) => {
+      const data = snapshot.val();
+      const el = criarMsgEl(data.texto || '', data.autor || 'Mestre', !!data.foco, data.ts || Date.now());
+      divMensagens.appendChild(el);
+      scrollToBottom();
+    });
+
+    // botão enviar (mestre)
+    btn.addEventListener('click', async () => {
+      const texto = txt.value.trim();
+      if (!texto) return;
+      const novaRef = push(msgsRef);
+      await set(novaRef, {
+        texto,
+        autor: 'Mestre',
+        foco: false,
+        ts: Date.now()
+      });
+      txt.value = '';
+    });
+
+    // enviar como foco: marca como cena atual (foco=true)
+    btnFoco.addEventListener('click', async () => {
+      const texto = txt.value.trim();
+      if (!texto) return;
+      const novaRef = push(msgsRef);
+      await set(novaRef, {
+        texto,
+        autor: 'Mestre',
+        foco: true,
+        ts: Date.now()
+      });
+      txt.value = '';
+    });
+
+    // botão para entrar como mestre (senha simples)
+    btnMestre.addEventListener('click', () => {
+      const tentativa = prompt('Senha do mestre:');
+      if (tentativa === SENHA_MESTRE){
+        admin.style.display = 'block';
+        document.querySelector('.controls .small').innerHTML = 'modo: <strong>mestre</strong>';
+        btnMestre.style.display = 'none';
+        senhaVis.textContent = '********';
+      } else if (tentativa === null) {
+        // cancelou
+      } else {
+        alert('Senha incorreta.');
+      }
+    });
+
+    // botão limpar tela (só limpa visual local)
+    btnLimpar.addEventListener('click', () => {
+      divMensagens.innerHTML = '';
+    });
+
+    // opcional: se quiser carregar as últimas N mensagens ao abrir,
+    // podemos observar o nó inteiro e montar a tela (onValue)
+    // (isso fará com que o histórico apareça)
+    onValue(msgsRef, (snapshot) => {
+      // reconstruir tela com tudo
+      const obj = snapshot.val();
+      divMensagens.innerHTML = '';
+      if (!obj) return;
+      const keys = Object.keys(obj).sort((a,b)=> (obj[a].ts||0) - (obj[b].ts||0));
+      keys.forEach(k => {
+        const data = obj[k];
+        const el = criarMsgEl(data.texto || '', data.autor || 'Mestre', !!data.foco, data.ts || Date.now());
+        divMensagens.appendChild(el);
+      });
+      scrollToBottom();
+    });
+  </script>
+</body>
+</html>
